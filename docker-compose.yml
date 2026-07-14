@@ -1,0 +1,127 @@
+services:
+  postgres:
+    image: postgres
+    container_name: postgres_container
+    restart: always
+    environment:
+      POSTGRES_USER: marvel          
+      POSTGRES_PASSWORD: marvel123
+      POSTGRES_DB: marvel
+    ports:
+      - "5432:5432"
+    volumes:
+     - "postgres_data:/data"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U marvel -d marvel"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  adminer:
+    image: adminer
+    restart: always
+    ports:
+      - 8080:8080
+    volumes:
+      - "adminer_data:/data"
+    
+  mongo:
+    image: mongo
+    container_name: mongo_container
+    restart: always
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: marvel
+      MONGO_INITDB_ROOT_PASSWORD: marvel123
+    volumes:
+      - "mongo_data:/data/db"
+    # Added healthcheck so the API waits until Mongo is completely ready
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      timeout: 5s
+      retries: 3
+
+  mongo-express:
+    image: mongo-express
+    restart: always
+    ports:
+      - 8081:8081
+    environment:
+      ME_CONFIG_MONGODB_URL: mongodb://marvel:marvel123@mongo:27017/
+      ME_CONFIG_BASICAUTH_ENABLED: true
+      ME_CONFIG_BASICAUTH_USERNAME: mongoexpressuser
+      ME_CONFIG_BASICAUTH_PASSWORD: mongoexpresspass
+    volumes:
+      - "monog_express_data:/data"
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+
+  redis:
+    image: redis:7.4-alpine
+    container_name: redis_server
+    restart: always
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+
+  redis-insight:
+    image: redis/redisinsight:latest
+    container_name: redis_visualizer
+    restart: always
+    ports:
+      - "5540:5540"
+    volumes:
+      - redis_insight_data:/data
+    depends_on:
+      - redis
+
+  api:
+    build: ./server
+    ports:
+      - "5000:5000"
+    depends_on:
+      mongo:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    environment:
+      - PORT=5000
+      - POSTGRES_USER=marvel       
+      - POSTGRES_PASSWORD=marvel123 
+      - POSTGRES_DB=marvel 
+
+  client-frontend:
+    build:
+      context: ./Client
+      dockerfile: Dockerfile
+    container_name: nexus_client_frontend
+    ports:
+      - "3000:80" 
+
+  admin-frontend:
+    build:
+      context: ./Admin
+      dockerfile: Dockerfile
+    container_name: nexus_admin_frontend
+    ports:
+      - "3001:80"
+
+  super-frontend:
+    build:
+      context: ./Super
+      dockerfile: Dockerfile
+    container_name: nexus_super_frontend
+    ports:
+      - "3002:80"   
+
+volumes:
+  postgres_data:
+  adminer_data:
+  mongo_data:
+  monog_express_data:
+  redis_data:
+  redis_insight_data:
